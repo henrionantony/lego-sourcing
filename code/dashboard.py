@@ -174,6 +174,17 @@ def stock_actuel(consomme: dict | None = None) -> dict:
             tot["revente"] += c   # lots, figurines, part-out : comptés au prix d'achat (prudent)
             tot["garde"] += c
             gammes[g]["revente"] += c
+    # Commandes payées mais pas encore reçues (hors litiges « JAMAIS REÇU ») : elles font partie du patrimoine
+    # (29/11 : 2 325 € manquaient, ce qui faussait « ta poche »), comptées au prix d'achat
+    tot["en_route"] = 0.0
+    for a in _tout("articles", "id,prix_achat,offert,co_investisseur,notes", "&livre=eq.false"):
+        if "JAMAIS" in str(a.get("notes") or "").upper() or a.get("offert"):
+            continue
+        c = float(a.get("prix_achat") or 0) * (0.5 if a.get("co_investisseur") else 1)
+        tot["en_route"] += c
+        tot["cout"] += c
+        tot["revente"] += c
+        tot["garde"] += c
     top = sorted(gammes.items(), key=lambda kv: -kv[1]["cout"])[:12]
     return {**{k: round(v) for k, v in tot.items()}, "age": {k: round(v) for k, v in age.items()},
             "gammes": [{"g": g, "cout": round(x["cout"]), "revente": round(x["revente"])} for g, x in top]}
