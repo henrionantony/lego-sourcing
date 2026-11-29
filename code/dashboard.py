@@ -125,9 +125,17 @@ def calculer() -> dict:
             x["apport"] = round(x["apport"] - min(livret, max(0, x["apport"] - avant)))
     # Dernier point calé sur le patrimoine réel : ta poche = patrimoine − gains
     serie[-1]["apport"] = round(max(0, patrimoine - serie[-1]["gains"]))
+    # La courbe part de l'apport réellement fait (paramètre privé), le reste du patrimoine = gains réinvestis ;
+    # « ecart » = la part de ces gains que les ventes enregistrées n'expliquent pas
+    for x in serie:
+        valeur = x["apport"] + x["gains"]
+        x["calcule"] = x["apport"]
+        x["apport"] = round(min(x["declare"], valeur))
+        x["gains"] = round(valeur - x["apport"])
+    ecart = round(serie[-1]["calcule"] - serie[-1]["apport"])
 
     return {"maj": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "serie": serie,
-            "apport_total": round(total), "patrimoine": round(patrimoine), "poche": serie[-1]["apport"],
+            "apport_total": round(total), "patrimoine": round(patrimoine), "poche": serie[-1]["apport"], "ecart": ecart,
             "livret": round(float(t.get("a_rendre") or 0)), "cash": round(float(t.get("solde") or 0)),
             "moteur": {"marge": round(marge, 4), "tours": round(tours, 2), "rendement": round(rendement, 4),
                        "gain12": round(g12), "cogs12": round(c12), "stock_moy": round(stock_moy)},
@@ -175,7 +183,7 @@ def stock_actuel(consomme: dict | None = None) -> dict:
             tot["garde"] += c
             gammes[g]["revente"] += c
     # Commandes payées mais pas encore reçues (hors litiges « JAMAIS REÇU ») : elles font partie du patrimoine
-    # (29/11 : 2 325 € manquaient, ce qui faussait « ta poche »), comptées au prix d'achat
+    # comptées au prix d'achat
     tot["en_route"] = 0.0
     for a in _tout("articles", "id,prix_achat,offert,co_investisseur,notes", "&livre=eq.false"):
         if "JAMAIS" in str(a.get("notes") or "").upper() or a.get("offert"):
