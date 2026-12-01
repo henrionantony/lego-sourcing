@@ -50,7 +50,7 @@ jobs:
         run: |
           # Application LEGO HQ (GitHub Pages) : recalculée dès qu'un deal arrive ou qu'un
           # bouton est touché dans l'appli (vérifié toutes les 5 s, immédiat). 25/11 (quota Supabase gratuit 5 Go/mois) :
-          # sinon toutes les heures de 8h à 23h (Paris), et un nouveau deal ne relance l'appli que 15 min après la dernière fois.
+          # sinon toutes les heures de 8h à 23h (Paris), et un nouveau deal ne relance l'appli que 30 min après la dernière fois (01/12 : 15 → 30 min, 48 passages/jour ≈ 5,7 Go/mois, retour au gratuit).
           # Une erreur de l'application ne bloque jamais les alertes.
           appli() {
             [ -e /tmp/appli.encours ] && return
@@ -73,7 +73,7 @@ jobs:
             heure=$(TZ=Europe/Paris date +%H)
             if [ "$heure" -ge 8 ] && [ "$heure" -lt 23 ]; then
               maintenant=$(date +%s)
-              if { echo "$sortie" | grep -qE "^[1-9][0-9]* nouveaux deals" && [ "$maintenant" -ge $(( derniere + 900 )) ]; } || [ "$maintenant" -ge "$prochaine" ]; then
+              if { echo "$sortie" | grep -qE "^[1-9][0-9]* nouveaux deals" && [ "$maintenant" -ge $(( derniere + 1800 )) ]; } || [ "$maintenant" -ge "$prochaine" ]; then
                 appli
               fi
             fi
