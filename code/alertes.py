@@ -869,8 +869,9 @@ def main(essai: bool):
             corps.append(f"Deal à {d['temperature']:.0f}° en ce moment · {d['lien']}")
             # Lien direct vers la page du marchand (redirection Dealabs), pour acheter vite
             corps.insert(pos, f"🛒 Acheter : https://www.dealabs.com/visit/threadmain/{d['id']}")
-            # Seules les grosses affaires (note A) et les raretés sonnent ; le reste arrive en silencieux
-            gros = v_dec == "achète" and nt.get("lettre") == "A"
+            # 01/12 : tout « achète » sonne (avant : note A seulement), les bons deals se font rares en décembre ;
+            # les raretés et sets prioritaires sonnent aussi, le reste arrive en silencieux
+            gros = v_dec == "achète"
             texte, photo = "\n".join(corps), None
             if nt.get("_court") is not None:
                 try:  # message court ; en cas de souci, l'alerte complète part quand même
