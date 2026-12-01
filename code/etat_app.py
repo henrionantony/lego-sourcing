@@ -324,9 +324,9 @@ def gain_net(ventes: list, par_vente: dict | None = None) -> tuple[float, float]
             elif v.get("produit") == "SET" and a.get("id_set"):
                 cout = unit
             else:
-                s = str(a.get("id_set") or "").split("-")[0].removesuffix(".0")
-                cible = pp.get(s, 0) * M or unit * M or prix
-                cout = min(unit * prix / cible, unit - deja.get(a["id"], 0)) if cible else 0
+                # Set découpé (figurines, construction) : chaque vente rembourse d'abord le coût du set ;
+                # le profit n'apparaît qu'une fois le set entièrement remboursé.
+                cout = max(0.0, min(encaisse(v), unit - deja.get(a["id"], 0)))
                 deja[a["id"]] = deja.get(a["id"], 0) + cout
         if v.get("_avant"):
             continue
