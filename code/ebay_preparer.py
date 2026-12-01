@@ -237,6 +237,9 @@ def main():
         if not p or not p["fr"] or not p["ue"] or p["hors_norme"]:
             sans.append(s)
             continue
+        # 30/11 : livraison offerte en France (réglage « port_offert ») : le prix fixé inclut le port
+        if s in reglages.get("port_offert", []):
+            p = {**p, "fr": 0.0}
         # Encore vendu par LEGO : jamais plus cher que chez LEGO (prix + port France), sinon on attend le retrait
         pp = v.get("pp")
         calcule = regles.prix_ebay(v["prix"])
