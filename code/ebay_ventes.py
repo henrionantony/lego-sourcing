@@ -93,3 +93,10 @@ if __name__ == "__main__":
         print(k, ":", raison)
     for k, q in a_baisser().items():
         print(k, f": quantité à baisser à {q} (vendue ailleurs, il en reste)")
+    try:
+        import ebay_relais
+        msg = ebay_relais.relayer()
+        if msg:
+            print(msg)
+    except Exception as e:
+        print("eBay relais : erreur", e)
