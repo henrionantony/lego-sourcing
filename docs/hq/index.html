@@ -1,4 +1,4 @@
-<!doctype html><html lang="en" data-v="0f250fa6a5"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="LEGO HQ"><meta name="apple-mobile-web-app-status-bar-style" content="default"><style>:root{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style><title>LEGO HQ</title>
+<!doctype html><html lang="en" data-v="236f194605"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="LEGO HQ"><meta name="apple-mobile-web-app-status-bar-style" content="default"><style>:root{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style><title>LEGO HQ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600&display=swap">
 <style>
@@ -1053,13 +1053,13 @@ function moisHome(o){
   const lignes = cles.map((k) => {
     const v = fait[k], passe = k < cle, en = k === cle;
     const coul = v == null ? "" : v >= cm[k] ? "color:var(--ok)" : (passe ? "color:var(--gap)" : "");
-    return `<tr${en ? ' style="font-weight:600"' : ""}><td>${court(k)}</td><td class="num">${ap[k] != null ? eur(Math.round(ap[k])) : "–"}</td>
-      <td class="num">${eur(cm[k])}</td><td class="num" style="${coul}">${v != null ? eur(Math.round(v)) : (passe ? eur(0) : "")}</td></tr>`;
+    return `<tr${en ? ' style="font-weight:600"' : ""}><td>${court(k)}</td><td class="num">${ap[k] != null ? eur(ap[k]) : "–"}</td>
+      <td class="num">${eur(cm[k])}</td><td class="num" style="${coul}">${v != null ? eur(v) : (passe ? eur(0) : "")}</td></tr>`;
   }).join("");
   // 22/11 : le bénéfice net du mois passe en premier (un gros CA à marge nulle ne fait pas un bon mois)
   const cn = (o.cible_net_mois || {})[cle] || 0, fn = (o.net_mois || {})[cle] || 0, attN = cn * jour / finMois, resteN = Math.max(0, cn - fn);
   const etatN = fn >= cn ? `<b style="color:var(--ok)">Target reached</b>` : fn >= attN ? `<b style="color:var(--ok)">On track</b>` : `<b style="color:var(--gap)">Behind</b>`;
-  const blocNet = cn ? `<div class="lbl">Net profit this month</div><div class="big">${eur(Math.round(fn))} <small>/ ${eur(cn)}</small></div>
+  const blocNet = cn ? `<div class="lbl">Net profit this month</div><div class="big">${eur(fn)} <small>/ ${eur(cn)}</small></div>
       <div class="bar"><i style="width:${Math.min(100, 100 * Math.max(0, fn) / cn)}%"></i></div>
       <div class="sub">${etatN}${f ? ` · ${Math.round(100 * fn / f)} % of revenue kept as profit` : ""}${resteN > 0 ? ` · ${eur(Math.round(resteN))} to go (<b>${eur(Math.ceil(resteN / jours))}/day</b>)` : ""}</div>
       <div style="height:12px"></div>` : "";
