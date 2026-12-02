@@ -267,7 +267,10 @@ def main():
         # 24/11 : « Épuisé » sur LEGO.com = définitif, traité comme retiré (réglage « epuises ») :
         # eBay d'abord, au prix plein, même au-dessus de l'ancien prix LEGO
         epuise = s in reglages.get("epuises", [])
-        if v.get("st") == "en vente" and pp and not epuise and float(fixe or calcule) + p["fr"] > pp:
+        # 02/12 : une annonce en ligne est jugée à son prix réel (pas au prix calculé, souvent plus haut),
+        # sinon des annonces sous le prix LEGO étaient retirées à tort
+        prix_test = float(fixe or (annonces[s]["prix"] if s in en_ligne else calcule))
+        if v.get("st") == "en vente" and pp and not epuise and prix_test + p["fr"] > pp:
             if s in en_ligne:
                 chez_lego.append(s)
             continue
