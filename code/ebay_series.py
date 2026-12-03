@@ -179,7 +179,7 @@ def publier(essai: bool):
     import ebay_annonces as ea
     doc = base.doc("ebay/series") or {}
     faites = base.doc("ebay/series_annonces") or {}
-    a_faire = {s: e for s, e in doc.items() if e.get("valide")}
+    a_faire = {s: e for s, e in doc.items() if e.get("valide") or essai}   # essai : toutes, rien publié
     if not a_faire:
         print("aucune série validée")
         return
