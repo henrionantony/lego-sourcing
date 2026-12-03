@@ -24,7 +24,8 @@ def variantes(code: str) -> list:
     if not m:
         return [code.lower()]
     p, n, fin = m.groups()
-    return list(dict.fromkeys([f"{p}{n.zfill(4)}{fin}", f"{p}{n.zfill(3)}{fin}", f"{p}{n}{fin}"]))
+    # + le code tel quel (colspi01, coldnd05 : deux chiffres)
+    return list(dict.fromkeys([f"{p}{n.zfill(4)}{fin}", f"{p}{n.zfill(3)}{fin}", f"{p}{n}{fin}", code.lower()]))
 
 
 def nom_fichier(code: str) -> str:
