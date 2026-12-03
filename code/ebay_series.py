@@ -1,0 +1,295 @@
+"""Annonces eBay « à choix multiples » pour les séries de minifigures (03/12, demande du vendeur).
+
+Une annonce par série : l'acheteur choisit le personnage (et la quantité) dans un menu.
+API Inventory d'eBay : une fiche par personnage (SKU LHQS-<série>-<code>), un groupe
+(LHQS-<série>) qui les réunit sur le caractère « Personnage », une offre par fiche, puis
+publication du groupe. Rien ne part sans validation (ebay/series[<série>].valide).
+
+Documents (base privée) :
+  ebay/series           {série: {nom, article, figs: [{code, nom, prix, qte, cote, src}], valide, ...}}
+  ebay/series_annonces  {série: {listing, offres: {code: offre}, qte: {code: n}, prix: {code: p}, le}}
+
+Usage :
+  python3 ebay_series.py preparer 71052 71053   (local : personnages Brickset, stock, prix)
+  python3 ebay_series.py liste
+  python3 ebay_series.py valider 71052          (après l'OK du vendeur)
+  python3 ebay_series.py publier [--essai]      (GitHub, après ebay_annonces.py)
+"""
+import datetime as dt
+import html
+import json
+import math
+import re
+import sys
+import urllib.request
+from pathlib import Path
+
+import base
+
+ICI = Path(__file__).resolve().parent
+PAR_CARTON = 36
+# Page Brickset de chaque série (liste des personnages et codes BrickLink)
+BRICKSET = {"71052": "Series-29-Minifigures", "71053": "Shrek"}
+NOMS = {"71052": "Série 29", "71053": "Shrek"}
+NOMS_EN = {"71052": "Series 29", "71053": "Shrek Series"}
+USD_EUR = 0.86
+PORT = {"fr": 4.0, "ue": None, "uk": None, "kg": 0.1, "lettre": True, "add": 1.0, "groupe": 1}
+
+
+# --- Préparation (local) -------------------------------------------------------------------
+
+def personnages(serie: str) -> list:
+    u = f"https://brickset.com/minifigs/subcategory-{BRICKSET[serie]}?pageSize=50"
+    h = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=30).read().decode()
+    out = []
+    for blk in h.split("<article")[1:]:
+        m = re.search(r"<h1><a href='/minifigs/([a-z0-9]+)/[^']*'>([^<]+)</a>", blk)
+        if not m:
+            continue
+        v = re.search(r"Value new</dt><dd><a[^>]*>~\$([\d.]+)", blk)
+        n = re.findall(r"href='/sets/%s-(\d+)'" % serie, blk)
+        num = next((int(x) for x in n if x != "13"), 99)
+        out.append({"code": m.group(1), "nom": html.unescape(m.group(2)).split(",")[0].strip(),
+                    "usd": float(v.group(1)) if v else None, "num": num})
+    return sorted(out, key=lambda f: f["num"])
+
+
+def prix_grille(cote: float, cout: float) -> float:
+    """Grille des figurines (07/11) : cote ≤ 4 € → 7 € ; < 15 € → cote + 3 ; sinon cote + 5 ;
+    jamais sous +40 % du coût d'une boîte."""
+    if cote is None:
+        p = 7
+    elif cote <= 4:
+        p = 7
+    elif cote < 15:
+        p = math.ceil(cote + 3)
+    else:
+        p = math.ceil(cote + 5)
+    return float(max(p, 7, math.ceil(cout * 1.4)))
+
+
+def preparer(series: list):
+    doc = base.doc("ebay/series") or {}
+    be = {}
+    f = ICI.parent / "data" / "cache" / "brickeconomy_figurines.json"
+    if f.exists():
+        be = json.loads(f.read_text())
+    for s in series:
+        arts = [a for a in base.lire("stock", f"select=id,quantite,reste,prix_achat,designation&id_set=eq.{s}") or []
+                if (a.get("reste") or 0) > 0]
+        if not arts:
+            print(f"{s} : aucun carton en stock")
+            continue
+        cartons = sum(int(a["quantite"]) for a in arts if "36" in (a.get("designation") or "") or int(a["quantite"]) == 1)
+        cout = sum(float(a["prix_achat"]) for a in arts) / (cartons * PAR_CARTON)
+        figs = personnages(s)
+        ids = ",".join(str(a["id"]) for a in arts)
+        vendues, series_vendues = {}, 0
+        for v in base.lire("ventes", f"select=id_minifig&article_id=in.({ids})") or []:
+            if v.get("id_minifig"):
+                vendues[v["id_minifig"]] = vendues.get(v["id_minifig"], 0) + 1
+            else:   # vente sans code de figurine = une série complète (un exemplaire de chaque)
+                series_vendues += 1
+        ancien = {x["code"]: x for x in (doc.get(s) or {}).get("figs", [])}
+        # Séries complètes gardées pour Vinted / Leboncoin (« reserve » dans ebay/series) : pas sur eBay
+        reserve = int((doc.get(s) or {}).get("reserve") or 0)
+        par_fig = cartons * PAR_CARTON // max(1, len(figs))
+        lignes = []
+        for x in figs:
+            b = be.get(x["code"]) or {}
+            cote, src = (b.get("valeur_neuf"), "BrickEconomy") if b.get("valeur_neuf") else \
+                (round(x["usd"] * USD_EUR, 2) if x["usd"] else None, "BrickLink (Brickset)")
+            fixe = (ancien.get(x["code"]) or {}).get("prix_fixe")
+            lignes.append({"code": x["code"], "nom": x["nom"], "cote": cote, "src": src,
+                           "prix": float(fixe) if fixe else prix_grille(cote, cout), "prix_fixe": fixe,
+                           "qte": max(0, par_fig - series_vendues - reserve - vendues.get(x["code"], 0)), "vendues": vendues.get(x["code"], 0),
+                           "photo": (ancien.get(x["code"]) or {}).get("photo", False)})
+        e = doc.get(s) or {}
+        e.update({"nom": NOMS.get(s, s), "articles": [a["id"] for a in arts], "cartons": cartons,
+                  "cout": round(cout, 2), "figs": lignes, "maj": dt.date.today().isoformat()})
+        e.setdefault("valide", False)
+        doc[s] = e
+        print(f"{s} {e['nom']} : {cartons} carton(s), {sum(x['qte'] for x in lignes)} figurines, coût {cout:.2f} €/boîte")
+    base.doc_ecrire("ebay/series", doc)
+
+
+def liste():
+    doc = base.doc("ebay/series") or {}
+    pub = base.doc("ebay/series_annonces") or {}
+    for s, e in doc.items():
+        etat = "en ligne" if (pub.get(s) or {}).get("listing") else ("validée" if e.get("valide") else "à valider")
+        print(f"{s} {e['nom']} ({etat}) : coût {e['cout']:.2f} €/boîte")
+        for x in e["figs"]:
+            c = f"{x['cote']:.2f} €" if x.get("cote") is not None else "?"
+            print(f"  {x['nom']:<32} {x['code']:<9} cote {c:<8} → {x['prix']:.0f} € × {x['qte']}")
+
+
+def valider(series: list, oui=True):
+    doc = base.doc("ebay/series") or {}
+    for s in series:
+        if s in doc:
+            doc[s]["valide"] = oui
+            # Les figurines vont être vendues à l'unité : le carton passe en part-out
+            if oui:
+                for a in doc[s].get("articles", []):
+                    base.modifier("articles", f"id=eq.{a}", {"strategie": "LOT/DETAILS"})
+            print(f"{s} {'validée' if oui else 'mise en pause'}")
+    base.doc_ecrire("ebay/series", doc)
+
+
+def photos(series: list):
+    """Photos (local, avant publier.sh) : chaque personnage (vignette officielle) + la série complète."""
+    import ebay_photos_figs as pf
+    from PIL import Image
+    import io
+    doc = base.doc("ebay/series") or {}
+    for s in series:
+        for x in doc[s]["figs"]:
+            x["photo"] = bool(pf.fabriquer(x["code"]))
+        f = pf.DOSSIER / f"serie-{s}.jpg"
+        if not f.exists():
+            with urllib.request.urlopen(urllib.request.Request(f"https://cdn.rebrickable.com/media/sets/{s}-13.jpg",
+                                                              headers={"User-Agent": "Mozilla/5.0"}), timeout=30) as r:
+                im = Image.open(io.BytesIO(r.read())).convert("RGB")
+            k = min(1000 / im.width, 1000 / im.height)
+            im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+            fond = Image.new("RGB", (max(im.width, 500), max(im.height, 500)), "white")
+            fond.paste(im, ((fond.width - im.width) // 2, (fond.height - im.height) // 2))
+            fond.save(f, "JPEG", quality=88)
+        doc[s]["photo_serie"] = pf.URL_PAGES + f.name
+        print(s, sum(1 for x in doc[s]["figs"] if x["photo"]), "photos de personnages sur", len(doc[s]["figs"]))
+    base.doc_ecrire("ebay/series", doc)
+
+
+# --- Publication (GitHub) ------------------------------------------------------------------
+
+def description(s: str, e: dict) -> str:
+    noms = "".join(f"<li>{html.escape(x['nom'])}</li>" for x in e["figs"])
+    return (f"<h2>LEGO Minifigures {html.escape(NOMS_EN.get(s, s))} ({s}) – choisissez votre personnage</h2>"
+            "<p><b>Neuve</b> : figurine complète avec ses accessoires, sortie de sa boîte LEGO scellée "
+            "(carton d'origine), jamais jouée, jamais exposée.</p>"
+            f"<p>Personnages de la série :</p><ul>{noms}</ul>"
+            "<p>Choisissez le personnage dans le menu. Plusieurs figurines : ajoutez-les au panier, "
+            "<b>+1 € seulement de port par figurine en plus</b>, tout part dans le même envoi.</p>"
+            "<p>✉️ Envoi en lettre suivie, figurine protégée.</p>"
+            "<p>Vendeur particulier passionné, plus de 500 avis positifs sur d'autres plateformes.</p>")
+
+
+def publier(essai: bool):
+    import ebay_annonces as ea
+    doc = base.doc("ebay/series") or {}
+    faites = base.doc("ebay/series_annonces") or {}
+    a_faire = {s: e for s, e in doc.items() if e.get("valide")}
+    if not a_faire:
+        print("aucune série validée")
+        return
+    ea.TOK = ea.jeton()
+    pol = ea.politiques()
+    ea.lieu()
+    journal = []
+    for s, e in a_faire.items():
+        try:
+            faites[s] = publier_serie(ea, pol, s, e, faites.get(s) or {}, essai, journal)
+        except ea.Erreur as err:
+            journal.append(f"série {s} : {err}")
+    base.doc_ecrire("ebay/series_annonces", faites)
+    j = base.doc("journal/ebay") or {}
+    j.setdefault("lignes", []).extend(journal + ea.JOURNAL)
+    base.doc_ecrire("journal/ebay", j)
+    print("\n".join(journal) or "rien")
+
+
+def publier_serie(ea, pol, s, e, deja, essai, journal) -> dict:
+    groupe = f"LHQS-{s}"
+    v0 = {"nom": f"{NOMS_EN.get(s, s)}", "set": s, "code": s, "gamme": "Minifigures", "figurine": True}
+    cat, aspects = ea.categorie(v0)
+    asp = ea.appel("GET", f"/commerce/taxonomy/v1/category_tree/{ea._ARBRE}/get_item_aspects_for_category?category_id={cat}")
+    variables = [a["localizedAspectName"] for a in asp.get("aspects", [])
+                 if (a.get("aspectConstraint") or {}).get("aspectEnabledForVariations")]
+    cle = next((n for n in variables if "personnage" in n.lower()), None) or \
+        next((n for n in variables if "mod" in n.lower()), None) or (variables[0] if variables else "Personnage")
+    aspects.pop(cle, None)
+    serie_img = ea.images_ok([e["photo_serie"]]) if e.get("photo_serie") else []
+    if not serie_img:
+        raise ea.Erreur("photo de la série non téléchargeable : rien publié")
+    import ebay_photos_figs as pf
+    figs, skus = [], []
+    for x in e["figs"]:
+        img = ea.images_ok([pf.URL_PAGES + pf.nom_fichier(x["code"])]) if x.get("photo") else []
+        sku = f"{groupe}-{x['code']}"
+        q = int(x["qte"])
+        # Jamais remonter une quantité au-dessus de ce qui reste sur eBay : une vente eBay pas
+        # encore saisie dans la base compte encore dans le stock calculé
+        if deja.get("listing"):
+            it = ea.appel("GET", f"/sell/inventory/v1/inventory_item/{sku}", ok_404=True) or {}
+            sur_ebay = ((it.get("availability") or {}).get("shipToLocationAvailability") or {}).get("quantity")
+            if sur_ebay is not None:
+                q = min(q, int(sur_ebay))
+        titre = f"LEGO Minifigure {x['nom']} {x['code']} - {s} {NOMS_EN.get(s, '')} - Neuve"[:80]
+        produit = {"title": titre, "aspects": {**aspects, cle: [x["nom"]]}, "imageUrls": img or serie_img,
+                   "brand": "LEGO", "mpn": x["code"]}
+        if not essai:
+            ea.appel("PUT", f"/sell/inventory/v1/inventory_item/{sku}", {
+                "product": produit, "condition": "NEW",
+                "availability": {"shipToLocationAvailability": {"quantity": q}},
+                "packageWeightAndSize": {"weight": {"value": PORT["kg"], "unit": "KILOGRAM"}}})
+        figs.append((x, sku, q))
+        skus.append(sku)
+    tous_img = all(x.get("photo") for x, _, _ in figs)
+    titre = f"LEGO Minifigures {NOMS_EN.get(s, s)} {s} - Choisissez votre personnage - Neuve"[:80]
+    corps = {"title": titre, "description": description(s, e), "imageUrls": serie_img,
+             "aspects": aspects, "variantSKUs": skus,
+             "variesBy": {"specifications": [{"name": cle, "values": [x["nom"] for x, _, _ in figs]}]}}
+    if tous_img:
+        corps["variesBy"]["aspectsImageVariesBy"] = [cle]
+    if not essai:
+        ea.appel("PUT", f"/sell/inventory/v1/inventory_item_group/{groupe}", corps)
+    offres = dict(deja.get("offres") or {})
+    for x, sku, q in figs:
+        offre = {"sku": sku, "marketplaceId": ea.MARCHE, "format": "FIXED_PRICE", "availableQuantity": q,
+                 "categoryId": cat, "merchantLocationKey": ea.LIEU,
+                 "pricingSummary": {"price": {"value": f"{x['prix']:.2f}", "currency": "EUR"}},
+                 "listingPolicies": {"fulfillmentPolicyId": pol["port"](PORT), "paymentPolicyId": pol["paiement"],
+                                     "returnPolicyId": pol["retour"]}}
+        if essai:
+            continue
+        oid = offres.get(x["code"])
+        if not oid:
+            ex = (ea.appel("GET", f"/sell/inventory/v1/offer?sku={sku}&marketplace_id={ea.MARCHE}", ok_404=True) or {}).get("offers") or []
+            oid = ex[0]["offerId"] if ex else None
+        if oid:
+            ea.appel("PUT", f"/sell/inventory/v1/offer/{oid}", offre)
+        else:
+            oid = ea.appel("POST", "/sell/inventory/v1/offer", offre)["offerId"]
+        offres[x["code"]] = oid
+    res = {**deja, "offres": offres, "qte": {x["code"]: q for x, _, q in figs},
+           "prix": {x["code"]: x["prix"] for x, _, _ in figs}, "le": dt.datetime.now().isoformat(timespec="minutes")}
+    if essai:
+        journal.append(f"série {s} (essai) : catégorie {cat}, menu « {cle} », {len(figs)} personnages, "
+                       f"{sum(q for _, _, q in figs)} figurines, photos {'par personnage' if tous_img else 'série seule'}")
+        return deja
+    if not deja.get("listing"):
+        r = ea.appel("POST", "/sell/inventory/v1/offer/publish_by_inventory_item_group",
+                     {"inventoryItemGroupKey": groupe, "marketplaceId": ea.MARCHE})
+        res["listing"] = r.get("listingId")
+        res["cree_le"] = ea.jour_paris()
+        journal.append(f"série {s} publiée : {len(figs)} personnages, {sum(q for _, _, q in figs)} figurines ({res['listing']})")
+    else:
+        journal.append(f"série {s} mise à jour")
+    return res
+
+
+if __name__ == "__main__":
+    cmd, args = (sys.argv[1] if len(sys.argv) > 1 else "liste"), [a for a in sys.argv[2:] if not a.startswith("--")]
+    if cmd == "preparer":
+        preparer(args or list(BRICKSET))
+    elif cmd == "photos":
+        photos(args or list((base.doc("ebay/series") or {})))
+    elif cmd == "liste":
+        liste()
+    elif cmd == "valider":
+        valider(args)
+    elif cmd == "pause":
+        valider(args, False)
+    elif cmd == "publier":
+        publier("--essai" in sys.argv)
