@@ -68,6 +68,26 @@ def prix_grille(cote: float, cout: float) -> float:
     return float(max(p, 7, math.ceil(cout * 1.4)))
 
 
+def ventes_serie(ids) -> tuple:
+    """Figurines vendues par code, et séries complètes vendues (vente sans code de figurine)."""
+    vendues, series_vendues = {}, 0
+    for v in base.lire("ventes", "select=id_minifig&article_id=in.(" + ",".join(str(i) for i in ids) + ")") or []:
+        if v.get("id_minifig"):
+            vendues[v["id_minifig"]] = vendues.get(v["id_minifig"], 0) + 1
+        else:
+            series_vendues += 1
+    return vendues, series_vendues
+
+
+def stock_a_jour(e: dict):
+    """Quantités recalculées depuis les ventes saisies (avant chaque publication)."""
+    vendues, sv = ventes_serie(e["articles"])
+    par_fig = e["cartons"] * PAR_CARTON // max(1, len(e["figs"]))
+    for x in e["figs"]:
+        # La série gardée pour Vinted, une fois vendue, compte dans sv (pas deux fois)
+        x["qte"] = max(0, par_fig - max(sv, int(e.get("reserve") or 0)) - vendues.get(x["code"], 0))
+
+
 def preparer(series: list):
     doc = base.doc("ebay/series") or {}
     be = {}
@@ -83,13 +103,7 @@ def preparer(series: list):
         cartons = sum(int(a["quantite"]) for a in arts if "36" in (a.get("designation") or "") or int(a["quantite"]) == 1)
         cout = sum(float(a["prix_achat"]) for a in arts) / (cartons * PAR_CARTON)
         figs = personnages(s)
-        ids = ",".join(str(a["id"]) for a in arts)
-        vendues, series_vendues = {}, 0
-        for v in base.lire("ventes", f"select=id_minifig&article_id=in.({ids})") or []:
-            if v.get("id_minifig"):
-                vendues[v["id_minifig"]] = vendues.get(v["id_minifig"], 0) + 1
-            else:   # vente sans code de figurine = une série complète (un exemplaire de chaque)
-                series_vendues += 1
+        vendues, series_vendues = ventes_serie([a["id"] for a in arts])
         ancien = {x["code"]: x for x in (doc.get(s) or {}).get("figs", [])}
         # Séries complètes gardées pour Vinted / Leboncoin (« reserve » dans ebay/series) : pas sur eBay
         reserve = int((doc.get(s) or {}).get("reserve") or 0)
@@ -102,7 +116,7 @@ def preparer(series: list):
             fixe = (ancien.get(x["code"]) or {}).get("prix_fixe")
             lignes.append({"code": x["code"], "nom": x["nom"], "cote": cote, "src": src,
                            "prix": float(fixe) if fixe else prix_grille(cote, cout), "prix_fixe": fixe,
-                           "qte": max(0, par_fig - series_vendues - reserve - vendues.get(x["code"], 0)), "vendues": vendues.get(x["code"], 0),
+                           "qte": max(0, par_fig - max(series_vendues, reserve) - vendues.get(x["code"], 0)), "vendues": vendues.get(x["code"], 0),
                            "photo": (ancien.get(x["code"]) or {}).get("photo", False)})
         e = doc.get(s) or {}
         e.update({"nom": NOMS.get(s, s), "articles": [a["id"] for a in arts], "cartons": cartons,
@@ -188,6 +202,7 @@ def publier(essai: bool):
     ea.lieu()
     journal = []
     for s, e in a_faire.items():
+        stock_a_jour(e)
         try:
             faites[s] = publier_serie(ea, pol, s, e, faites.get(s) or {}, essai, journal)
         except ea.Erreur as err:
