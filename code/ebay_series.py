@@ -350,7 +350,8 @@ def publier_serie(ea, pol, s, e, deja, essai, journal) -> dict:
         figs.append((x, sku, q))
         skus.append(sku)
     tous_img = all(x.get("photo") for x, _, _ in figs)
-    titre = f"LEGO Minifigures {NOMS_EN.get(s, s)} {s} - Choisissez votre personnage - Neuve"[:80]
+    quoi = "votre voiture" if BRICKSET.get(s, "") is None else "votre personnage"
+    titre = f"LEGO Minifigures {NOMS_EN.get(s, s)} {s} - Choisissez {quoi} - Neuve"[:80]
     corps = {"title": titre, "description": description(s, e), "imageUrls": serie_img,
              "aspects": aspects, "variantSKUs": skus,
              "variesBy": {"specifications": [{"name": cle, "values": [x["nom"] for x, _, _ in figs]}]}}
