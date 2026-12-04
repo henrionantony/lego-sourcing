@@ -14,7 +14,7 @@ import pandas as pd
 
 from dealabs import UA, PAUSE, CACHE
 
-RE_THREAD = re.compile(r'"thread":(\{"threadId".*?"isSuperHot")', re.S)
+RE_THREAD = re.compile(r'"thread":(\{"threadId".*?"isSuperHot\w*")', re.S)
 # Numéro de set : 4 à 6 chiffres isolés dans le titre (le premier trouvé).
 RE_SET = r"(?<![\d,.])(\d{4,6})(?![\d,.€%]|\s?(?:€|pi[eè]ces|pcs))"
 
