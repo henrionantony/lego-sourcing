@@ -26,10 +26,32 @@ def _config():
     return url.rstrip("/").removesuffix("/rest/v1") + "/rest/v1/", entetes
 
 
+# 06/12 (retour au plan gratuit) : un passage de l'appli relisait 7 fois ventes, 4 fois tresorerie…
+# MEMO = True (app_github) garde chaque lecture identique pour la durée du processus ; toute
+# écriture vide cette mémoire.
+MEMO = False
+_MEMO: dict = {}
+# Toute écriture de données (hors journal executions et état calculé de l'appli) laisse une
+# trace « meta/ecriture » : le passage de l'appli ne recalcule que si quelque chose a changé.
+_SANS_TRACE = ("etat/", "meta/")
+
+
+def _trace_utile(methode: str, chemin: str, corps) -> bool:
+    if methode == "GET" or chemin.startswith("executions"):
+        return False
+    if chemin.startswith("app_docs") and isinstance(corps, list):
+        return any(not str(x.get("chemin", "")).startswith(_SANS_TRACE) for x in corps if isinstance(x, dict))
+    return True
+
+
 def _appel(methode: str, chemin: str, corps=None, prefer: str = ""):
     c = _config()
     if not c:
         return None
+    if methode == "GET" and MEMO and chemin in _MEMO:
+        return json.loads(_MEMO[chemin])
+    if methode != "GET":
+        _MEMO.clear()
     url, entetes = c
     if prefer:
         entetes = {**entetes, "Prefer": prefer}
@@ -40,10 +62,17 @@ def _appel(methode: str, chemin: str, corps=None, prefer: str = ""):
             txt = r.read()
             global OCTETS
             OCTETS += len(txt) + 500  # + en-têtes
-            return json.loads(txt) if txt else []
+            res = json.loads(txt) if txt else []
     except Exception as e:  # base injoignable ou table absente : on n'arrête pas le script
         print(f"base : {methode} {chemin.split('?')[0]} impossible ({e})")
         return None
+    if methode == "GET" and MEMO:
+        _MEMO[chemin] = txt or b"[]"
+    elif _trace_utile(methode, chemin, corps):
+        _appel("POST", "app_docs", [{"chemin": "meta/ecriture",
+                                     "data": {"t": dt.datetime.now(dt.timezone.utc).isoformat()}}],
+               "resolution=merge-duplicates,return=minimal")
+    return res
 
 
 def lire(table: str, requete: str = "select=*") -> list[dict]:

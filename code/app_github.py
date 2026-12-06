@@ -4,6 +4,7 @@ d'inventaire, puis recalcule l'état affiché. Tout passe par la table app_docs.
 
 Usage : python3 app_github.py
 """
+import datetime as dt
 import json
 import tempfile
 from pathlib import Path
@@ -43,10 +44,36 @@ def comptes():
         inventaire.main(t)
 
 
+PLEIN_H = 3  # recalcul complet au moins toutes les 3 h (lignes modifiées à la main dans Supabase, dates)
+
+
+def rien_de_change(depuis: dict) -> bool:
+    """06/12 (plan gratuit) : vrai si aucune écriture, aucun geste ni comptage depuis la fin du
+    dernier recalcul, et si ce recalcul a moins de PLEIN_H heures (même jour à Paris)."""
+    if not depuis.get("t"):
+        return False
+    maintenant = dt.datetime.now(dt.timezone.utc)
+    dernier = dt.datetime.fromisoformat(depuis["t"])
+    paris = dt.timezone(dt.timedelta(hours=1))
+    if (maintenant - dernier > dt.timedelta(hours=PLEIN_H)
+            or maintenant.astimezone(paris).date() != dernier.astimezone(paris).date()):
+        return False
+    r = base._appel("GET", "app_docs?select=maj&order=maj.desc&limit=1"
+                           "&or=(chemin.like.actions/*,chemin.like.comptes/*,chemin.eq.meta/ecriture)")
+    if not r:
+        return False
+    return dt.datetime.fromisoformat(r[0]["maj"]) <= dernier
+
+
 def main():
     if base._appel("GET", "app_docs?select=chemin&limit=1") is None:
         print("table app_docs absente ou base injoignable : rien à faire")
         return
+    depuis = base._appel("GET", "app_docs?select=data&chemin=eq.meta/app_refresh") or [{}]
+    if rien_de_change((depuis[0] or {}).get("data") or {}):
+        print("rien de changé depuis le dernier recalcul")
+        return
+    base.MEMO = True
     ide = base.debut_execution("application")
     try:
         resume = gestes()
@@ -64,6 +91,7 @@ def main():
             f = etat_app.SORTIE if nom == "principal" else etat_app.SORTIE.parent / "historique.json"
             if not base.doc_ecrire("etat/" + nom, json.loads(f.read_text())):
                 raise RuntimeError(f"écriture de etat/{nom} refusée")
+        base.doc_ecrire("meta/app_refresh", {"t": dt.datetime.now(dt.timezone.utc).isoformat()})
         base.fin_execution(ide, True, resume)
     except BaseException as e:
         base.fin_execution(ide, False, erreur=repr(e))
