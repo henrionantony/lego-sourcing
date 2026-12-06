@@ -44,7 +44,14 @@ def ajouter(entree: dict):
     if any(x.get("mail") == entree.get("mail") for x in t):
         return False
     t.append(entree)
-    base.json_partage_ecrire("commandes", FICHIER, t)
+    # 06/12 (plan gratuit) : seuls colis, commandes, ventes et iGraal changent l'appli ; les autres
+    # mails notés ne doivent pas forcer un recalcul complet (≈4 Mo lus).
+    utile = any(k in entree for k in ("colis", "lignes", "vente", "igraal", "num"))
+    base.TRACE = utile
+    try:
+        base.json_partage_ecrire("commandes", FICHIER, t)
+    finally:
+        base.TRACE = True
     return True
 
 

@@ -33,11 +33,14 @@ MEMO = False
 _MEMO: dict = {}
 # Toute écriture de données (hors journal executions et état calculé de l'appli) laisse une
 # trace « meta/ecriture » : le passage de l'appli ne recalcule que si quelque chose a changé.
-_SANS_TRACE = ("etat/", "meta/")
+_SANS_TRACE = ("etat/", "meta/", "fichiers/alertes_vus", "fichiers/historique_prix")
+# 06/12 soir : caches sans effet sur l'appli (deals déjà vus, historique Dealabs) ; TRACE = False
+# le temps d'une écriture qui ne change rien à l'appli (mail noté « ignore », contact LBC…).
+TRACE = True
 
 
 def _trace_utile(methode: str, chemin: str, corps) -> bool:
-    if methode == "GET" or chemin.startswith("executions"):
+    if methode == "GET" or chemin.startswith("executions") or not TRACE:
         return False
     if chemin.startswith("app_docs") and isinstance(corps, list):
         return any(not str(x.get("chemin", "")).startswith(_SANS_TRACE) for x in corps if isinstance(x, dict))
