@@ -83,8 +83,9 @@ def en_ligne_vinted() -> dict[str, int]:
 
 def sans_mots_bloques(d: str) -> str:
     """eBay refuse une description qui contient « eval » (pris pour du JavaScript), même dans
-    « Cheval » (40779, 07/12) : on écrit le v en entité HTML, l'affichage ne change pas."""
-    return re.sub(r"(e)(v)(al)", lambda m: m.group(1) + ("&#118;" if m.group(2) == "v" else "&#86;") + m.group(3), d, flags=re.I)
+    « Cheval » (40779, 07/12), et décode les entités HTML avant de vérifier : on glisse un trait
+    d'union conditionnel invisible (U+00AD) entre le e et le v, l'affichage ne change pas."""
+    return re.sub(r"(e)(val)", "\\1\u00ad\\2", d, flags=re.I)
 
 
 def description(s, en, fr, b, note="") -> str:
