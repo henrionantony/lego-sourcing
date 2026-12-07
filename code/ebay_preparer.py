@@ -234,7 +234,9 @@ def main():
             sans.append(s)
             continue
         en, fr = b.get("name") or "", (noms.get(s) or {}).get("nom") or ""
-        t = f"LEGO {s} {en}" + (f" / {fr}" if fr and fr.lower() != en.lower() else "") + " - Neuf scellé"
+        # eBay refuse « eval » aussi dans le titre (« Cheval », 40779 le 07/12) : pas de nom français dans ce cas
+        fr_t = "" if "eval" in fr.lower() else fr
+        t = f"LEGO {s} {en}" + (f" / {fr_t}" if fr_t and fr_t.lower() != en.lower() else "") + " - Neuf scellé"
         if len(t) > 80:
             t = f"LEGO {b.get('theme') or ''} {s} {en} - Neuf scellé".replace("  ", " ")
         if len(t) > 80:
