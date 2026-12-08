@@ -54,7 +54,12 @@ def _appel(methode: str, chemin: str, corps=None, prefer: str = ""):
     if methode == "GET" and MEMO and chemin in _MEMO:
         return json.loads(_MEMO[chemin])
     if methode != "GET":
-        _MEMO.clear()
+        if chemin.startswith(("app_docs", "executions")):
+            # un doc de l'appli ou une trace ne change aucune table : on n'oublie que les lectures d'app_docs
+            for k in [k for k in _MEMO if k.startswith("app_docs")]:
+                del _MEMO[k]
+        else:
+            _MEMO.clear()
     url, entetes = c
     if prefer:
         entetes = {**entetes, "Prefer": prefer}
