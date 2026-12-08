@@ -40,6 +40,10 @@ def depuis_annonces() -> dict:
         m = re.search(r"Vends (?:le )?set LEGO (\d{3,7}) - (.+?) de la gamme (.+?)\.?\n", a.get("d") or "")
         if not m:
             continue
+        # Texte copié d'une autre annonce avec un mauvais numéro (08/12 : annonce Insectes 21342
+        # dont le texte disait « 21345 ») : on ne garde que si le numéro du texte = celui du titre.
+        if a.get("n") and m.group(1) != str(a["n"]):
+            continue
         nom, en = m.group(2).strip(), None
         mm = re.match(r"(.+) \((.+)\)$", nom)
         if mm:
