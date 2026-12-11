@@ -432,10 +432,18 @@ def publier(s: str, v: dict, pol: dict, essai: bool, deja: dict | None = None) -
                "brand": "LEGO", "mpn": v.get("code") or s}
     if v.get("ean"):
         produit["ean"] = [v["ean"]]
-    appel("PUT", f"/sell/inventory/v1/inventory_item/{sku}", {
-        "product": produit, "condition": v.get("condition") or "NEW",
-        "availability": {"shipToLocationAvailability": {"quantity": int(v["qte"])}},
-        "packageWeightAndSize": {"weight": {"value": v["port"]["kg"], "unit": "KILOGRAM"}}})
+    corps = lambda: {"product": produit, "condition": v.get("condition") or "NEW",
+                     "availability": {"shipToLocationAvailability": {"quantity": int(v["qte"])}},
+                     "packageWeightAndSize": {"weight": {"value": v["port"]["kg"], "unit": "KILOGRAM"}}}
+    try:
+        appel("PUT", f"/sell/inventory/v1/inventory_item/{sku}", corps())
+    except Erreur as e:
+        # 11/12 : 25002 « code JavaScript » aussi sur la mise à jour de la fiche (40779) :
+        # vient de la fiche catalogue eBay liée à l'EAN ; on réessaie une fois sans EAN
+        if "25002" not in str(e) or "ean" not in produit:
+            raise
+        del produit["ean"]
+        appel("PUT", f"/sell/inventory/v1/inventory_item/{sku}", corps())
     offre = {"sku": sku, "marketplaceId": MARCHE, "format": "FIXED_PRICE", "availableQuantity": int(v["qte"]),
              "categoryId": cat, "listingDescription": v["description"], "merchantLocationKey": LIEU,
              "pricingSummary": {"price": {"value": f"{v['prix']:.2f}", "currency": "EUR"}},
