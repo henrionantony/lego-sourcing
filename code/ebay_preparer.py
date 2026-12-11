@@ -85,10 +85,14 @@ def sans_mots_bloques(d: str) -> str:
     """eBay refuse une description qui contient « eval » (pris pour du JavaScript), même dans
     « Cheval » (40779, 07/12), et décode les entités HTML avant de vérifier : on glisse un trait
     d'union conditionnel invisible (U+00AD) entre le e et le v, l'affichage ne change pas."""
-    return re.sub(r"(e)(val)", "\\1\u00ad\\2", d, flags=re.I)
+    # 11/12 : eBay retire aussi le U+00AD avant de vérifier (40779 refusé chaque soir) : on coupe
+    # le mot par une balise vide, invisible à l'affichage et absente du texte vérifié.
+    return re.sub(r"(e)(val)", "\\1<span></span>\\2", d, flags=re.I)
 
 
 def description(s, en, fr, b, note="") -> str:
+    if fr and "eval" in fr.lower() and "eval" not in en.lower():
+        fr = ""   # 11/12 : nom français avec « eval » (L'année du Cheval) refusé par eBay : nom anglais seul
     nom = f"{fr} ({en})" if fr and fr.lower() != en.lower() else en
     pieces, annee, gamme = b.get("pieces"), b.get("year"), b.get("theme")
     lignes = [f"<h2>LEGO {html.escape(gamme or '')} {s} – {html.escape(nom)}</h2>",

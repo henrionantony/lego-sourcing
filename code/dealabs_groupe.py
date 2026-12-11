@@ -14,7 +14,8 @@ import pandas as pd
 
 from dealabs import UA, PAUSE, CACHE
 
-RE_THREAD = re.compile(r'"thread":(\{"threadId".*?"isSuperHot\w*")', re.S)
+# 11/12/2026 : Dealabs a retiré « isSuperHot » : on coupe le bloc après le prix.
+RE_THREAD = re.compile(r'"thread":(\{"threadId".*?"price":(?:-?[\d.]+|null))', re.S)
 # Numéro de set : 4 à 6 chiffres isolés dans le titre (le premier trouvé).
 RE_SET = r"(?<![\d,.])(\d{4,6})(?![\d,.€%]|\s?(?:€|pi[eè]ces|pcs))"
 
