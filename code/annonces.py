@@ -94,7 +94,18 @@ def vendues() -> dict:
     d'autres exemplaires, l'application la propose à reposter avec son titre, son texte et ses photos."""
     v = pd.read_csv(dernier("**/vinted_annonces_*.csv"), sep=";", dtype={"id": str}).fillna("")
     out = {}
+    from figs_sets import cle
     for _, r in v[v.statut == "vendu"].iterrows():
+        # 11/12 : figurine vendue dont il reste des exemplaires -> New ad reprend ses photos
+        figs = {cle(m) for m in re.findall(r"\b([a-z]{2,5}\d{2,4}[a-z]?)\b", r.titre, re.I)} \
+            if re.search(r"figurine|minifig", r.titre, re.I) and not re.search(r"\blot\b", r.titre, re.I) else set()
+        if len(figs) == 1:
+            n = figs.pop()
+            if not (n in out and int(out[n]["id"]) > int(r.id)):
+                out[n] = {"id": r.id, "t": r.titre, "p": float(r.prix or 0), "s": "vendu", "u": r.url, "n": n,
+                          "d": str(r.get("description") or "").strip(), "g": gamme(r.titre),
+                          "ph": [p for p in str(r.get("photos") or "").split() if p]}
+            continue
         nums = set(numeros(r.titre))
         if len(nums) != 1 or re.search(r"\blot\b|figurine|minifig", r.titre, re.I):
             continue
